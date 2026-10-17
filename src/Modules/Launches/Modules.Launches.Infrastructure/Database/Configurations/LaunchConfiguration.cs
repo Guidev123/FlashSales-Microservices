@@ -33,7 +33,7 @@ namespace Modules.Launches.Infrastructure.Database.Configurations
             builder.Property(l => l.CreatedOn)
                 .IsRequired();
 
-            builder.Property<uint>("Version")
+            builder.Property(l => l.Version)
                 .HasColumnName("xmin")
                 .HasColumnType("xid")
                 .IsRowVersion();

@@ -76,6 +76,7 @@ namespace Modules.Orders.Infrastructure
                     npgSqlCfg.MigrationsHistoryTable("__EFMigrationsHistory", Schemas.Orders);
                 });
                 cfg.AddInterceptors(sp.GetRequiredService<DomainEventsInterceptor>());
+                cfg.UseNoTrackingByDefault();
             });
 
             services.AddPostgresHealthCheck(connectionString);

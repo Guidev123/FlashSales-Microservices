@@ -1,3 +1,4 @@
+using FlashSales.Infrastructure.Database;
 using Microsoft.EntityFrameworkCore;
 using Modules.Payments.Domain.Payments.Entities;
 using Modules.Payments.Domain.Payments.Enums;
@@ -7,40 +8,42 @@ namespace Modules.Payments.Infrastructure.Database.Repositories
 {
     internal sealed class PaymentRepository(PaymentsDbContext context) : IPaymentRepository
     {
+        private readonly ChildrenSnapshot<PaymentAttempt> _attempts = new();
+
         public void Add(Payment payment)
         {
             context.Payments.Add(payment);
+            _attempts.Capture(payment.Id, payment.Attempts);
         }
 
         public void Update(Payment payment)
         {
-            var paymentEntry = context.Entry(payment);
+            if (context.Entry(payment).State != EntityState.Added)
+                context.Payments.Update(payment);
 
-            if (paymentEntry.State == EntityState.Added)
-                return;
-
-            foreach (var attempt in payment.Attempts)
-            {
-                var entry = context.Entry(attempt);
-                if (entry.State != EntityState.Unchanged)
-                    entry.State = EntityState.Added;
-            }
-
-            paymentEntry.State = EntityState.Modified;
+            _attempts.Apply(context, payment.Id, payment.Attempts, updateExisting: true);
         }
 
-        public Task<Payment?> GetByOrderIdAsync(Guid orderId, CancellationToken cancellationToken = default)
+        public async Task<Payment?> GetByOrderIdAsync(Guid orderId, CancellationToken cancellationToken = default)
         {
-            return context.Payments
+            var payment = await context.Payments
                 .Include(p => p.Attempts)
                 .FirstOrDefaultAsync(p => p.OrderId == orderId, cancellationToken);
+
+            Capture(payment);
+
+            return payment;
         }
 
-        public Task<Payment?> GetByAttemptIdAsync(Guid attemptId, CancellationToken cancellationToken = default)
+        public async Task<Payment?> GetByAttemptIdAsync(Guid attemptId, CancellationToken cancellationToken = default)
         {
-            return context.Payments
+            var payment = await context.Payments
                 .Include(p => p.Attempts)
                 .FirstOrDefaultAsync(p => p.Attempts.Any(a => a.Id == attemptId), cancellationToken);
+
+            Capture(payment);
+
+            return payment;
         }
 
         public async Task<IReadOnlyCollection<Guid>> GetStaleInitiatedAttemptIdsAsync(TimeSpan staleness, CancellationToken cancellationToken = default)
@@ -48,13 +51,18 @@ namespace Modules.Payments.Infrastructure.Database.Repositories
             var cutoff = DateTimeOffset.UtcNow - staleness;
 
             return await context.Payments
-                .AsNoTracking()
                 .SelectMany(p => p.Attempts)
                 .Where(a =>
                     (a.Status == PaymentAttemptStatus.Initiated && a.CreatedOn < cutoff) ||
                     a.Status == PaymentAttemptStatus.TimedOut)
                 .Select(a => a.Id)
                 .ToListAsync(cancellationToken);
+        }
+
+        private void Capture(Payment? payment)
+        {
+            if (payment is not null)
+                _attempts.Capture(payment.Id, payment.Attempts);
         }
     }
 }

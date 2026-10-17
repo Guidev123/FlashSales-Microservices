@@ -61,6 +61,7 @@ namespace Modules.Payments.Infrastructure
                     npgSqlCfg.MigrationsHistoryTable("__EFMigrationsHistory", Schemas.Payments);
                 });
                 cfg.AddInterceptors(sp.GetRequiredService<DomainEventsInterceptor>());
+                cfg.UseNoTrackingByDefault();
             });
 
             services.AddPostgresHealthCheck(connectionString);

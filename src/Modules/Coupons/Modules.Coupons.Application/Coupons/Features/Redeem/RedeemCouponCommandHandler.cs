@@ -40,7 +40,7 @@ namespace Modules.Coupons.Application.Coupons.Features.Redeem
 
                 if (saveResult.IsSuccess)
                 {
-                    var adjustedAmount = couponRedemptionResult.Value - request.OrderAmount;
+                    var adjustedAmount = request.OrderAmount - couponRedemptionResult.Value;
 
                     return new RedeemCouponResponse(adjustedAmount);
                 }

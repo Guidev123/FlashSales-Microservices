@@ -24,6 +24,7 @@ namespace Modules.Launches.Domain.Launches.Entities
         { }
 
         public Guid SellerId { get; private set; }
+        public uint Version { get; private set; }
         public Guid ProductId { get; private set; }
         public LaunchMetadata Metadata { get; private set; } = null!;
         public LaunchPrice? Price { get; private set; }

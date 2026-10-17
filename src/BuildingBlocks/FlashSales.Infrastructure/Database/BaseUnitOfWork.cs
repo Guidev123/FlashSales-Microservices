@@ -60,6 +60,7 @@ namespace FlashSales.Infrastructure.Database
             try
             {
                 await context.SaveChangesAsync(cancellationToken);
+                context.ChangeTracker.Clear();
                 return CommitResult.Success();
             }
             catch (DbUpdateConcurrencyException)

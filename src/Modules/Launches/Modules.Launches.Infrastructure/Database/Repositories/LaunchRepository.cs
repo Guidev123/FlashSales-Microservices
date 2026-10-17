@@ -1,3 +1,4 @@
+using FlashSales.Infrastructure.Database;
 using Microsoft.EntityFrameworkCore;
 using Modules.Launches.Domain.Launches.Entities;
 using Modules.Launches.Domain.Launches.Enums;
@@ -7,43 +8,45 @@ namespace Modules.Launches.Infrastructure.Database.Repositories
 {
     internal sealed class LaunchRepository(LaunchesDbContext context) : ILaunchRepository
     {
+        private readonly ChildrenSnapshot<StockReservation> _reservations = new();
+
         public void Add(Launch launch)
         {
             context.Launches.Add(launch);
+            _reservations.Capture(launch.Id, launch.StockReservations);
         }
 
         public Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken)
         {
             return context
                 .Launches
-                .AsNoTracking()
                 .AnyAsync(l => l.Id == id, cancellationToken);
         }
 
-        public Task<Launch?> GetByIdAsync(Guid id, CancellationToken cancellationToken)
+        public async Task<Launch?> GetByIdAsync(Guid id, CancellationToken cancellationToken)
         {
-            return context.Launches
+            var launch = await context.Launches
                 .Include(l => l.StockReservations)
                 .FirstOrDefaultAsync(l => l.Id == id, cancellationToken);
+
+            if (launch is not null)
+                _reservations.Capture(launch.Id, launch.StockReservations);
+
+            return launch;
         }
 
         public void Update(Launch launch)
         {
-            foreach (var reservation in launch.StockReservations)
-            {
-                var entry = context.Entry(reservation);
-                if (entry.State != EntityState.Unchanged)
-                    entry.State = EntityState.Added;
-            }
+            if (context.Entry(launch).State != EntityState.Added)
+                context.Launches.Update(launch);
 
-            context.Entry(launch).State = EntityState.Modified;
+            _reservations.Apply(context, launch.Id, launch.StockReservations);
         }
 
         public async Task<IReadOnlyCollection<Guid>> GetScheduledReadyToActivateAsync(CancellationToken cancellationToken)
         {
             var now = DateTimeOffset.UtcNow;
             return await context.Launches
-                .AsNoTracking()
                 .Where(l => l.Status == LaunchStatus.Scheduled && l.Schedule!.StartAt <= now)
                 .Select(l => l.Id)
                 .ToListAsync(cancellationToken);
@@ -53,7 +56,6 @@ namespace Modules.Launches.Infrastructure.Database.Repositories
         {
             var now = DateTimeOffset.UtcNow;
             return await context.Launches
-                .AsNoTracking()
                 .Where(l => l.Status == LaunchStatus.Active && l.Schedule!.EndAt <= now)
                 .Select(l => l.Id)
                 .ToListAsync(cancellationToken);

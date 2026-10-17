@@ -52,6 +52,7 @@ namespace Modules.Coupons.Infrastructure
                 });
 
                 cfg.AddInterceptors(sp.GetRequiredService<DomainEventsInterceptor>());
+                cfg.UseNoTrackingByDefault();
             });
 
             services.AddScoped<ICouponQueryService, CouponQueryService>();

@@ -173,7 +173,6 @@ namespace Modules.Catalog.Infrastructure.Database.Repositories
         public async Task<IReadOnlyCollection<CategoryResponse>> GetCategoriesAsync(int page, int size, CancellationToken cancellationToken = default)
         {
             return await context.Categories
-                .AsNoTracking()
                 .Select(c => new CategoryResponse(c.Id, c.Name))
                 .Skip((page - 1) * size)
                 .Take(size)
@@ -182,12 +181,12 @@ namespace Modules.Catalog.Infrastructure.Database.Repositories
 
         public Task<int> GetCategoryTotalCountAsync(CancellationToken cancellationToken = default)
         {
-            return context.Categories.AsNoTracking().CountAsync(cancellationToken);
+            return context.Categories.CountAsync(cancellationToken);
         }
 
         public Task<int> GetTotalCountAsync(Guid? sellerId, CancellationToken cancellationToken = default)
         {
-            var query = context.Products.AsNoTracking();
+            var query = context.Products.AsQueryable();
             if (sellerId.HasValue)
                 query = query.Where(p => p.SellerId == sellerId.Value);
 
@@ -196,7 +195,7 @@ namespace Modules.Catalog.Infrastructure.Database.Repositories
 
         public Task<int> GetTotalCountAsync(CancellationToken cancellationToken = default)
         {
-            return context.Products.AsNoTracking().CountAsync(cancellationToken);
+            return context.Products.CountAsync(cancellationToken);
         }
     }
 }

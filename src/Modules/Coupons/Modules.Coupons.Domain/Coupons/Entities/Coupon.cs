@@ -32,13 +32,6 @@ namespace Modules.Coupons.Domain.Coupons.Entities
             MaxRedemptionsPerCustomer = maxRedemptionsPerCustomer;
             Status = CouponStatus.Draft;
 
-            _statusMethods = new Dictionary<CouponStatus, Func<Result>>
-            {
-                { CouponStatus.Draft, Activate },
-                { CouponStatus.Active, Pause },
-                { CouponStatus.Paused, Activate }
-            };
-
             Validate();
         }
 
@@ -46,6 +39,7 @@ namespace Modules.Coupons.Domain.Coupons.Entities
         { }
 
         public Guid LaunchId { get; private set; }
+        public uint Version { get; private set; }
         public Guid SellerId { get; private set; }
         public string Code { get; private set; } = null!;
         public CouponDiscount Discount { get; private set; } = null!;
@@ -162,7 +156,14 @@ namespace Modules.Coupons.Domain.Coupons.Entities
 
         public Result UpdateStatus(CouponStatus status)
         {
-            if (!_statusMethods.TryGetValue(status, out var func))
+            var statusMethods = new Dictionary<CouponStatus, Func<Result>>
+            {
+                { CouponStatus.Draft, Activate },
+                { CouponStatus.Active, Pause },
+                { CouponStatus.Paused, Activate }
+            };
+
+            if (!statusMethods.TryGetValue(status, out var func))
             {
                 return Result.Failure(CouponErrors.InvalidStatus);
             }
@@ -225,8 +226,6 @@ namespace Modules.Coupons.Domain.Coupons.Entities
 
             return Result.Success();
         }
-
-        private readonly Dictionary<CouponStatus, Func<Result>> _statusMethods = [];
 
         protected override void Validate()
         {

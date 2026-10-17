@@ -23,6 +23,9 @@ namespace FlashSales.Infrastructure.Extensions
             modelBuilder.ApplyConfiguration(new RolePermissionConfiguration());
         }
 
+        public static DbContextOptionsBuilder UseNoTrackingByDefault(this DbContextOptionsBuilder builder)
+            => builder.UseQueryTrackingBehavior(QueryTrackingBehavior.NoTracking);
+
         internal static CommitResult ToCommitResult(this DbUpdateException ex)
         {
             if (ex.InnerException is PostgresException pg)

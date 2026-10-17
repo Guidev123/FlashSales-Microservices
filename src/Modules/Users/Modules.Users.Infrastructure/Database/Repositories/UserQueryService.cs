@@ -15,7 +15,6 @@ namespace Modules.Users.Infrastructure.Database.Repositories
         public Task<UserResponse?> GetAsync(Guid userId, CancellationToken cancellationToken = default)
         {
             return context.Users
-                .AsNoTracking()
                 .Where(u => u.Id == userId)
                 .Select(u => new UserResponse(
                     u.Id,

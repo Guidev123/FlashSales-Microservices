@@ -77,7 +77,7 @@ namespace Modules.Coupons.Infrastructure.Database.Configurations
             builder.Property(l => l.CreatedOn)
                 .IsRequired();
 
-            builder.Property<uint>("Version")
+            builder.Property(c => c.Version)
                 .HasColumnName("xmin")
                 .HasColumnType("xid")
                 .IsRowVersion();
