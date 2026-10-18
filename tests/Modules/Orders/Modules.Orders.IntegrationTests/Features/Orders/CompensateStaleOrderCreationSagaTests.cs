@@ -86,9 +86,9 @@ namespace Modules.Orders.IntegrationTests.Features.Orders
             var dbContext = scope.ServiceProvider.GetRequiredService<OrdersDbContext>();
 
             var saga = OrderCreationSaga.Create(Guid.NewGuid());
-            saga.MarkStockReserved();
             dbContext.OrderCreationSagas.Add(saga);
             await dbContext.SaveChangesAsync();
+            await OrderHelper.ForceSagaStepAsync(dbContext, saga.Id, OrderCreationSagaStep.InitiatingCheckout);
 
             // Act
             var result = await _mediator.SendAsync(new CompensateStaleOrderCreationSagaCommand(saga.Id));

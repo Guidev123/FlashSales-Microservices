@@ -32,15 +32,14 @@ namespace Modules.Orders.Endpoints.Orders
 
                 var result = await sender.SendAsync(command, cancellationToken);
 
-                return result.Match(success => Results.Ok(success), ApiResults.Problem);
+                return result.Match(success => Results.Accepted(value: success), ApiResults.Problem);
             }).WithTags(EndpointsModule.Module)
               .RequirePermission(OrdersPermissions.Orders.Create)
               .RequireScope(OrdersScopes.Write)
               .WithSummary("Create an order for a Launch")
               .WithDescription(
-                  "Reserves stock for the given Launch and starts a checkout session with the payment gateway. " +
-                  "Returns the URL the customer should be redirected to in order to complete the payment.")
-              .Produces<CreateOrderResponse>(StatusCodes.Status200OK)
+                  "An orchestrated saga begins for the creation of an order")
+              .Produces<CreateOrderResponse>(StatusCodes.Status202Accepted)
               .ProducesProblem(StatusCodes.Status400BadRequest)
               .ProducesProblem(StatusCodes.Status401Unauthorized)
               .ProducesProblem(StatusCodes.Status403Forbidden)

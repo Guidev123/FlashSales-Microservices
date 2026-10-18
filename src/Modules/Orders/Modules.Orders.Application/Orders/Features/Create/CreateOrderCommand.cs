@@ -8,5 +8,5 @@ namespace Modules.Orders.Application.Orders.Features.Create
         Guid LaunchId,
         int Quantity,
         Guid? CouponId = null
-        ) : ICommand<CreateOrderResponse>, ITransactionalLessCommand;
+        ) : ICommand<CreateOrderResponse>;
 }

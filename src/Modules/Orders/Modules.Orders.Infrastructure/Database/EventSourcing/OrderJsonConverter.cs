@@ -73,7 +73,8 @@ namespace Modules.Orders.Infrastructure.Database.EventSourcing
             string[] names =
             [
                 "Id", "CreatedOn", "CustomerId", "LaunchId", "SellerId", "ProductId", "Quantity",
-                "UnitPrice", "TotalAmount", "OrderCode", "Status", "ExpiresAt", "ConfirmedAt", "Reason"
+                "UnitPrice", "TotalAmount", "OrderCode", "Status", "ExpiresAt", "ConfirmedAt", "Reason",
+                "CustomerEmail", "CouponId"
             ];
 
             return names.Select(name =>

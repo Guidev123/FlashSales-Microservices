@@ -11,7 +11,7 @@ namespace Modules.Orders.Domain.Orders.Models
             AssertionConcern.EnsureTrue(orderId != Guid.Empty, OrderCreationSagaErrors.OrderIdRequired.Description);
 
             Id = orderId;
-            Step = OrderCreationSagaStep.ReservingStock;
+            Step = OrderCreationSagaStep.PendentToStart;
             CreatedOn = DateTimeOffset.UtcNow;
         }
 
@@ -57,7 +57,8 @@ namespace Modules.Orders.Domain.Orders.Models
         {
             if (Step == OrderCreationSagaStep.Failed) return Result.Success();
 
-            if (Step != OrderCreationSagaStep.ReservingStock)
+            if (Step != OrderCreationSagaStep.ReservingStock &&
+                Step != OrderCreationSagaStep.PendentToStart)
                 return Result.Failure(OrderCreationSagaErrors.InvalidStepTransition(Step.ToString(), OrderCreationSagaStep.Failed.ToString()));
 
             Step = OrderCreationSagaStep.Failed;
@@ -70,7 +71,8 @@ namespace Modules.Orders.Domain.Orders.Models
         {
             if (Step == OrderCreationSagaStep.Compensating || Step == OrderCreationSagaStep.Compensated) return Result.Success();
 
-            if (Step != OrderCreationSagaStep.InitiatingCheckout)
+            if (Step != OrderCreationSagaStep.ReservingStock &&
+                Step != OrderCreationSagaStep.InitiatingCheckout)
                 return Result.Failure(OrderCreationSagaErrors.InvalidStepTransition(Step.ToString(), OrderCreationSagaStep.Compensating.ToString()));
 
             Step = OrderCreationSagaStep.Compensating;

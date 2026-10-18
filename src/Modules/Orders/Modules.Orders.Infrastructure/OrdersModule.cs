@@ -124,6 +124,7 @@ namespace Modules.Orders.Infrastructure
             services.Configure<OrdersJobsOptions>(configuration.GetSection(OrdersJobsOptions.SectionName));
             services.AddHostedService<OrderExpirySweepJob>();
             services.AddHostedService<OrderSagaSweepJob>();
+            services.AddHostedService<OrderCreationSagaStarterJob>();
             return services;
         }
 

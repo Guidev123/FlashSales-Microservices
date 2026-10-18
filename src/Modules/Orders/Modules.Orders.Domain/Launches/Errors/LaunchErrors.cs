@@ -4,6 +4,10 @@ namespace Modules.Orders.Domain.Launches.Errors
 {
     public static class LaunchErrors
     {
+        public static Error NotFound(Guid launchId) => Error.Problem(
+            "Launches.NotFound",
+            $"Launch with ID {launchId} was not found");
+
         public static readonly Error LaunchIdRequired = Error.Invalid(
             "Launches.LaunchIdRequired",
             "Launch id must not be empty");

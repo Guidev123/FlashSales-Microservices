@@ -13,10 +13,23 @@ namespace Modules.Orders.Domain.Orders.DomainEvents
             Guid productId,
             decimal unitPrice,
             int quantity,
-            DateTimeOffset expiresAt
+            DateTimeOffset expiresAt,
+            string customerEmail,
+            Guid? couponId = null
             )
         {
-            return new OrderCreatedDomainEvent(orderId, customerId, sellerId, launchId, productId, unitPrice, quantity, expiresAt);
+            return new OrderCreatedDomainEvent(
+                orderId,
+                customerId,
+                sellerId,
+                launchId,
+                productId,
+                unitPrice,
+                quantity,
+                expiresAt,
+                customerEmail,
+                couponId
+                );
         }
 
         private OrderCreatedDomainEvent(
@@ -27,8 +40,9 @@ namespace Modules.Orders.Domain.Orders.DomainEvents
             Guid productId,
             decimal unitPrice,
             int quantity,
-            DateTimeOffset expiresAt
-            )
+            DateTimeOffset expiresAt,
+            string customerEmail,
+            Guid? couponId = null)
             : base(orderId, nameof(OrderCreatedDomainEvent))
         {
             OrderId = orderId;
@@ -40,6 +54,8 @@ namespace Modules.Orders.Domain.Orders.DomainEvents
             UnitPrice = unitPrice;
             ExpiresAt = expiresAt;
             Status = OrderStatus.AwaitingPayment;
+            CustomerEmail = customerEmail;
+            CouponId = couponId;
         }
 
         private OrderCreatedDomainEvent()
@@ -50,6 +66,8 @@ namespace Modules.Orders.Domain.Orders.DomainEvents
         public Guid SellerId { get; set; }
         public Guid LaunchId { get; set; }
         public Guid ProductId { get; set; }
+        public Guid? CouponId { get; set; }
+        public string CustomerEmail { get; set; } = null!;
         public decimal UnitPrice { get; set; }
         public int Quantity { get; set; }
         public DateTimeOffset ExpiresAt { get; set; }

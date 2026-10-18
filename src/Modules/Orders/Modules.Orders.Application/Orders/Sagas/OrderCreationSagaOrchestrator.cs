@@ -36,11 +36,12 @@ namespace Modules.Orders.Application.Orders.Sagas
             {
                 ["CustomerEmail"] = customerEmail,
                 ["CustomerId"] = order.CustomerId,
-                ["Quantity"] = order.Quantity
+                ["Quantity"] = order.Quantity,
+                ["HasCoupon"] = couponId.HasValue
             });
 
-            return await CreateOrder(order, cancellationToken)
-                .Bind(saga => ReserveAsync(order, saga, cancellationToken)
+            return await GetClaimedAsync(order.Id, cancellationToken)
+                .Bind((saga) => ReserveAsync(order, saga, cancellationToken)
                     .Bind(() => CheckoutAsync(order, customerEmail, items, couponId, cancellationToken)
                         .TapError(error => CompensateAsync(
                             saga,
@@ -69,9 +70,20 @@ namespace Modules.Orders.Application.Orders.Sagas
             return Result.Success();
         }
 
+        private async Task<Result<OrderCreationSaga>> GetClaimedAsync(Guid orderId, CancellationToken cancellationToken)
+        {
+            var saga = await sagaRepository.GetByIdAsync(orderId, cancellationToken);
+            if (saga is null || saga.Step != OrderCreationSagaStep.ReservingStock)
+            {
+                return Result.Failure<OrderCreationSaga>(OrderErrors.SagaNotClaimed(orderId));
+            }
+
+            return saga;
+        }
+
         private async Task CompensateAsync(OrderCreationSaga saga, Order order, string reason, CancellationToken cancellationToken)
         {
-            if (saga.Step == OrderCreationSagaStep.InitiatingCheckout)
+            if (saga.Step is OrderCreationSagaStep.ReservingStock or OrderCreationSagaStep.InitiatingCheckout)
             {
                 saga.RequestCompensation(reason);
                 sagaRepository.Update(saga);
@@ -93,33 +105,6 @@ namespace Modules.Orders.Application.Orders.Sagas
             await unitOfWork.SaveChangesAsync(cancellationToken);
         }
 
-        private async Task<Result<OrderCreationSaga>> CreateOrder(
-            Order order,
-            CancellationToken cancellationToken
-            )
-        {
-            var saga = OrderCreationSaga.Create(order.Id);
-
-            try
-            {
-                await orderRepository.StartStreamAsync(order, cancellationToken);
-            }
-            catch (ActiveOrderAlreadyExistsException ex)
-            {
-                return Result.Failure<OrderCreationSaga>(OrderErrors.ActiveOrderAlreadyExists(ex.LaunchId));
-            }
-
-            sagaRepository.Add(saga);
-
-            var createResult = await unitOfWork.SaveChangesAsync(cancellationToken);
-            if (createResult.IsFailure)
-            {
-                return Result.Failure<OrderCreationSaga>(OrderErrors.ReservationFailed);
-            }
-
-            return saga;
-        }
-
         private async Task<Result> ReserveAsync(
             Order order,
             OrderCreationSaga saga,
@@ -138,12 +123,21 @@ namespace Modules.Orders.Application.Orders.Sagas
                 return Result.Failure(reserveResult.Error!);
             }
 
-            saga.MarkStockReserved();
+            var markResult = saga.MarkStockReserved();
+            if (markResult.IsFailure)
+            {
+                await CompensateAsync(saga, order, markResult.Error!.Description, cancellationToken);
+
+                return markResult;
+            }
+
             sagaRepository.Update(saga);
 
             var checkpointResult = await unitOfWork.SaveChangesAsync(cancellationToken);
             if (checkpointResult.IsFailure)
             {
+                await CompensateAsync(saga, order, "Failed to persist the stock reservation checkpoint", cancellationToken);
+
                 return Result.Failure(OrderErrors.ReservationFailed);
             }
 

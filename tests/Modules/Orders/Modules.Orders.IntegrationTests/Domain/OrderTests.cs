@@ -18,9 +18,10 @@ namespace Modules.Orders.IntegrationTests.Domain
         private static readonly Guid LaunchId = Guid.NewGuid();
         private static readonly Guid SellerId = Guid.NewGuid();
         private static readonly Guid ProductId = Guid.NewGuid();
+        private const string CustomerEmail = "customer@flashsales.test";
 
         private static Order CreateOrder(int quantity = 2, decimal unitPrice = 50m) =>
-            Order.Create(CustomerId, LaunchId, SellerId, ProductId, quantity, unitPrice);
+            Order.Create(CustomerId, LaunchId, SellerId, ProductId, quantity, unitPrice, CustomerEmail);
 
         [Fact]
         public void Create_WithValidInputs_ShouldInitializeStateFromTheCreatedEvent()
@@ -50,7 +51,7 @@ namespace Modules.Orders.IntegrationTests.Domain
         [InlineData(-100, 10)]
         public void Create_WithNegativeQuantity_ShouldThrow(int quantity, decimal unitPrice)
         {
-            var act = () => Order.Create(CustomerId, LaunchId, SellerId, ProductId, quantity, unitPrice);
+            var act = () => Order.Create(CustomerId, LaunchId, SellerId, ProductId, quantity, unitPrice, CustomerEmail);
 
             act.Should().Throw<DomainException>();
         }
@@ -58,7 +59,7 @@ namespace Modules.Orders.IntegrationTests.Domain
         [Fact]
         public void Create_WithNegativeUnitPrice_ShouldThrow()
         {
-            var act = () => Order.Create(CustomerId, LaunchId, SellerId, ProductId, 1, -1m);
+            var act = () => Order.Create(CustomerId, LaunchId, SellerId, ProductId, 1, -1m, CustomerEmail);
 
             act.Should().Throw<DomainException>();
         }

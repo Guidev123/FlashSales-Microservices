@@ -152,11 +152,19 @@ namespace Modules.Orders.IntegrationTests.Abstractions
         internal void SeedWireMockDefaults()
         {
             _wireMock.ResetMappings();
+            _wireMock.ResetLogEntries();
             StubTokenEndpoint();
             StubLaunchesReserveSuccess();
             StubLaunchesReleaseSuccess();
             StubPaymentsCheckoutSuccess();
         }
+
+        internal int CountStockReserveCalls() => CountPostCalls("/api/v1/launches/stock/reserve");
+
+        internal int CountCheckoutCalls() => CountPostCalls("/api/v1/payments/checkout");
+
+        private int CountPostCalls(string path) =>
+            _wireMock.FindLogEntries(Request.Create().WithPath(path).UsingPost()).Count();
 
         internal void StubTokenEndpoint()
         {

@@ -1,19 +1,21 @@
 using FlashSales.Application.Messaging;
 using FlashSales.Domain.Results;
-using Modules.Orders.Application.Orders.Sagas;
 using Modules.Orders.Application.Orders.Services;
+using Modules.Orders.Domain.Launches.Entities;
 using Modules.Orders.Domain.Launches.Enums;
 using Modules.Orders.Domain.Launches.Repositories;
 using Modules.Orders.Domain.Orders.Entities;
 using Modules.Orders.Domain.Orders.Errors;
-using Modules.Payments.Contracts;
+using Modules.Orders.Domain.Orders.Models;
+using Modules.Orders.Domain.Orders.Repositories;
 
 namespace Modules.Orders.Application.Orders.Features.Create
 {
     internal sealed class CreateOrderCommandHandler(
         ILaunchRepository launchRepository,
-        IOrderQueryService orderQueryService,
-        OrderCreationSagaOrchestrator orchestrator
+        IOrderRepository orderRepository,
+        IOrderCreationSagaRepository sagaRepository,
+        IOrderQueryService orderQueryService
         ) : ICommandHandler<CreateOrderCommand, CreateOrderResponse>
     {
         private const int GlobalUnitLimit = 5;
@@ -45,28 +47,49 @@ namespace Modules.Orders.Application.Orders.Features.Create
                 return Result.Failure<CreateOrderResponse>(OrderErrors.UnitLimitExceeded(unitLimit));
             }
 
-            var order = Order.Create(
-                request.CustomerId,
-                request.LaunchId,
-                launch.SellerId,
-                launch.ProductId,
-                request.Quantity,
-                launch.DiscountedPrice
-                );
-
-            var result = await orchestrator.StartAsync(
-                order,
-                request.CustomerEmail,
-                [new CheckoutLineItem(launch.Title, request.Quantity, launch.DiscountedPrice)],
-                request.CouponId,
-                cancellationToken);
+            var result = await CreateOrderAsync(request, launch, cancellationToken);
 
             if (result.IsFailure)
             {
                 return Result.Failure<CreateOrderResponse>(result.Error!);
             }
 
-            return new CreateOrderResponse(order.Id, order.OrderCode, result.Value);
+            var order = result.Value;
+
+            return new CreateOrderResponse(order.Id, order.OrderCode);
+        }
+
+        private async Task<Result<Order>> CreateOrderAsync(
+            CreateOrderCommand request,
+            Launch launch,
+            CancellationToken cancellationToken
+            )
+        {
+            var order = Order.Create(
+                request.CustomerId,
+                request.LaunchId,
+                launch.SellerId,
+                launch.ProductId,
+                request.Quantity,
+                launch.DiscountedPrice,
+                request.CustomerEmail,
+                request.CouponId
+                );
+
+            var saga = OrderCreationSaga.Create(order.Id);
+
+            try
+            {
+                await orderRepository.StartStreamAsync(order, cancellationToken);
+            }
+            catch (ActiveOrderAlreadyExistsException ex)
+            {
+                return Result.Failure<Order>(OrderErrors.ActiveOrderAlreadyExists(ex.LaunchId));
+            }
+
+            sagaRepository.Add(saga);
+
+            return order;
         }
     }
 }

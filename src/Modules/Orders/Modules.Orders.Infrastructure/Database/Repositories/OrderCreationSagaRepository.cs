@@ -32,5 +32,26 @@ namespace Modules.Orders.Infrastructure.Database.Repositories
                 .Select(s => s.Id)
                 .ToListAsync(cancellationToken);
         }
+
+        public async Task<IReadOnlyCollection<Guid>> GetPendentToStartIdsAsync(int limit, CancellationToken cancellationToken = default)
+        {
+            return await context.OrderCreationSagas
+                .Where(s => s.Step == OrderCreationSagaStep.PendentToStart)
+                .OrderBy(s => s.CreatedOn)
+                .Select(s => s.Id)
+                .Take(limit)
+                .ToListAsync(cancellationToken);
+        }
+
+        public async Task<bool> TryClaimAsync(Guid sagaId, CancellationToken cancellationToken = default)
+        {
+            var claimed = await context.OrderCreationSagas
+                .Where(s => s.Id == sagaId && s.Step == OrderCreationSagaStep.PendentToStart)
+                .ExecuteUpdateAsync(
+                    setters => setters.SetProperty(s => s.Step, OrderCreationSagaStep.ReservingStock),
+                    cancellationToken);
+
+            return claimed == 1;
+        }
     }
 }

@@ -35,6 +35,10 @@ namespace Modules.Orders.Domain.Orders.Entities
 
         public DateTimeOffset? ConfirmedAt { get; private set; }
 
+        public string CustomerEmail { get; private set; } = null!;
+
+        public Guid? CouponId { get; private set; }
+
         public string? Reason { get; private set; }
 
         public static Order Create(
@@ -43,7 +47,9 @@ namespace Modules.Orders.Domain.Orders.Entities
             Guid sellerId,
             Guid productId,
             int quantity,
-            decimal unitPrice
+            decimal unitPrice,
+            string customerEmail,
+            Guid? couponId = null
             )
         {
             var order = new Order();
@@ -58,7 +64,9 @@ namespace Modules.Orders.Domain.Orders.Entities
                 productId,
                 unitPrice,
                 quantity,
-                expiresAt);
+                expiresAt,
+                customerEmail,
+                couponId);
 
             order.Apply(orderCreatedDomainEvent);
             order.Validate();
@@ -141,6 +149,8 @@ namespace Modules.Orders.Domain.Orders.Entities
             OrderCode = $"ORD-{Id.ToString("N")[..8].ToUpperInvariant()}";
             Status = domainEvent.Status;
             ExpiresAt = domainEvent.ExpiresAt;
+            CustomerEmail = domainEvent.CustomerEmail;
+            CouponId = domainEvent.CouponId;
         }
 
         public void Apply(OrderPaymentProcessingStartedDomainEvent domainEvent)

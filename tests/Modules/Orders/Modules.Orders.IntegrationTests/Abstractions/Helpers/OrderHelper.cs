@@ -1,8 +1,10 @@
 using Bogus;
 using FlashSales.Domain.Results;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using MidR.Interfaces;
 using Modules.Orders.Application.Orders.Features.Create;
+using Modules.Orders.Application.Orders.Features.StartSaga;
 using Modules.Orders.Domain.Orders.Entities;
 using Modules.Orders.Domain.Orders.Models;
 using Modules.Orders.Domain.Orders.Repositories;
@@ -31,6 +33,13 @@ namespace Modules.Orders.IntegrationTests.Abstractions.Helpers
                 launch.LaunchId,
                 quantity));
 
+            // CreateOrder only records the order and a pending saga; the saga is started by the
+            // OrderCreationSagaStarterJob, which is not hosted in tests, so run that step explicitly.
+            if (result.IsSuccess)
+            {
+                await mediator.SendAsync(new StartOrderCreationSagaCommand(result.Value.OrderId));
+            }
+
             return (launch, custId, result);
         }
 
@@ -58,16 +67,24 @@ namespace Modules.Orders.IntegrationTests.Abstractions.Helpers
             var dbContext = scope.ServiceProvider.GetRequiredService<OrdersDbContext>();
             var orderRepository = scope.ServiceProvider.GetRequiredService<IOrderRepository>();
 
-            var order = Order.Create(customerId, launch.LaunchId, launch.SellerId, launch.ProductId, quantity, launch.DiscountedPrice);
+            var order = Order.Create(customerId, launch.LaunchId, launch.SellerId, launch.ProductId, quantity, launch.DiscountedPrice, faker.Internet.Email());
             var saga = OrderCreationSaga.Create(order.Id);
-            saga.MarkStockReserved();
 
             await orderRepository.StartStreamAsync(order);
 
             dbContext.OrderCreationSagas.Add(saga);
             await dbContext.SaveChangesAsync();
 
+            await ForceSagaStepAsync(dbContext, saga.Id, OrderCreationSagaStep.InitiatingCheckout);
+
             return (launch, customerId, order.Id);
         }
+
+        // New sagas always start in PendentToStart and only advance through the orchestrator, so tests that need
+        // a saga frozen mid-flight put it there directly.
+        internal static Task<int> ForceSagaStepAsync(OrdersDbContext dbContext, Guid sagaId, OrderCreationSagaStep step) =>
+            dbContext.OrderCreationSagas
+                .Where(s => s.Id == sagaId)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(s => s.Step, step));
     }
 }

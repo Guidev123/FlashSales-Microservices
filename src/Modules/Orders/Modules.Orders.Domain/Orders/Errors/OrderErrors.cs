@@ -1,4 +1,5 @@
 using FlashSales.Domain.Results;
+using Modules.Orders.Domain.Orders.Models;
 
 namespace Modules.Orders.Domain.Orders.Errors
 {
@@ -7,6 +8,10 @@ namespace Modules.Orders.Domain.Orders.Errors
         public static Error NotFound(Guid orderId) => Error.NotFound(
             "Orders.NotFound",
             $"Order with id {orderId} was not found");
+
+        public static Error SagaNotClaimed(Guid orderId) => Error.Problem(
+            "Orders.SagaNotClaimed",
+            $"Saga with ID {orderId} is not in {OrderCreationSagaStep.ReservingStock} step, it must be claimed before it runs");
 
         public static Error InvalidStatusTransition(string currentStatus, string attemptedStatus) => Error.Problem(
             "Orders.InvalidStatusTransition",
