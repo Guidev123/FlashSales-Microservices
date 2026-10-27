@@ -16,6 +16,11 @@
     <Project Path="src/BuildingBlocks/FlashSales.Infrastructure/FlashSales.Infrastructure.csproj" />
   </Folder>
   <Folder Name="/src/Modules/" />
+  <Folder Name="/src/Modules/AnalyticsCollector/">
+    <Project Path="src/Modules/AnalyticsCollector/Modules.AnalyticsCollector.Contracts/Modules.AnalyticsCollector.Contracts.csproj" Id="58a0799d-be74-4132-8373-9710b0afb320" />
+    <Project Path="src/Modules/AnalyticsCollector/Modules.AnalyticsCollector.Core/Modules.AnalyticsCollector.Core.csproj" Id="49ea9eaf-f7ff-46cb-bb70-a2bc504f2448" />
+    <Project Path="src/Modules/AnalyticsCollector/Modules.AnalyticsCollector.Infrastructure/Modules.AnalyticsCollector.Infrastructure.csproj" Id="a1bc553d-d5de-48ea-8518-ba5b65aae346" />
+  </Folder>
   <Folder Name="/src/Modules/Catalog/">
     <Project Path="src/Modules/Catalog/Modules.Catalog.Application/Modules.Catalog.Application.csproj" />
     <Project Path="src/Modules/Catalog/Modules.Catalog.Contracts/Modules.Catalog.Contracts.csproj" Id="a8ff017d-9d55-47ac-9cb9-96106bdb2d31" />
