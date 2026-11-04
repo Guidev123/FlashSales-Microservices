@@ -1,4 +1,3 @@
-using Azure.Messaging.ServiceBus;
 using DotNet.Testcontainers.Builders;
 using FlashSales.Application.Authorization;
 using Microsoft.AspNetCore.Hosting;
@@ -10,7 +9,6 @@ using Microsoft.Extensions.Hosting;
 using Modules.Launches.Infrastructure.Database;
 using Npgsql;
 using Testcontainers.PostgreSql;
-using Testcontainers.ServiceBus;
 
 namespace Modules.Launches.IntegrationTests.Abstractions
 {
@@ -22,13 +20,6 @@ namespace Modules.Launches.IntegrationTests.Abstractions
             .WithPassword("postgres")
             .Build();
 
-        private readonly ServiceBusContainer _serviceBusContainer = new ServiceBusBuilder("mcr.microsoft.com/azure-messaging/servicebus-emulator:latest")
-            .WithAcceptLicenseAgreement(true)
-            .WithResourceMapping(
-                new FileInfo(Path.Combine(AppContext.BaseDirectory, "Abstractions", "servicebus.config.json")),
-                new FileInfo("/ServiceBus_Emulator/ConfigFiles/Config.json"))
-            .Build();
-
         internal FakePermissionService PermissionService { get; } = new();
 
         protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -36,6 +27,10 @@ namespace Modules.Launches.IntegrationTests.Abstractions
             builder.UseContentRoot(AppContext.BaseDirectory);
 
             builder.UseSetting("ConnectionStrings:Postgres", _postgresContainer.GetConnectionString());
+            // Broker consumers are removed in tests; the values only need to pass RabbitSharp option validation.
+            builder.UseSetting("BrokerOptions:Hosts:0", "localhost");
+            builder.UseSetting("BrokerOptions:Username", "test");
+            builder.UseSetting("BrokerOptions:Password", "test");
             builder.UseSetting("Authentication:MetadataAddress",
                 "https://test.auth/.well-known/openid-configuration");
             builder.UseSetting("Authentication:TokenValidationParameters:ValidIssuer",
@@ -56,7 +51,6 @@ namespace Modules.Launches.IntegrationTests.Abstractions
             builder.ConfigureServices(services =>
             {
                 RemoveHostedServices(services);
-                ReplaceServiceBusClient(services);
                 ReplacePermissionService(services);
             });
         }
@@ -69,7 +63,6 @@ namespace Modules.Launches.IntegrationTests.Abstractions
 
         public async Task InitializeAsync()
         {
-            await _serviceBusContainer.StartAsync();
             await _postgresContainer.StartAsync();
             await MigrateAsync();
         }
@@ -77,7 +70,6 @@ namespace Modules.Launches.IntegrationTests.Abstractions
         public new async Task DisposeAsync()
         {
             await _postgresContainer.DisposeAsync();
-            await _serviceBusContainer.DisposeAsync();
         }
 
         public async Task ResetDatabaseAsync()
@@ -108,15 +100,6 @@ namespace Modules.Launches.IntegrationTests.Abstractions
 
             foreach (var descriptor in descriptors)
                 services.Remove(descriptor);
-        }
-
-        private void ReplaceServiceBusClient(IServiceCollection services)
-        {
-            var descriptor = services.FirstOrDefault(d => d.ServiceType == typeof(ServiceBusClient));
-            if (descriptor is not null)
-                services.Remove(descriptor);
-
-            services.AddSingleton(new ServiceBusClient(_serviceBusContainer.GetConnectionString()));
         }
 
         private void ReplacePermissionService(IServiceCollection services)

@@ -18,8 +18,7 @@ namespace Modules.Payments.Application.Payments.DomainEvents
                 notification.Amount);
 
             await eventBus.PublishAsync(
-                Topics.PaymentCompleted,
-                IntegrationEnvelope.FromEvent(integrationEvent),
+                IntegrationEventEnvelop.Create(Exchanges.PaymentCompleted, integrationEvent),
                 cancellationToken);
         }
     }

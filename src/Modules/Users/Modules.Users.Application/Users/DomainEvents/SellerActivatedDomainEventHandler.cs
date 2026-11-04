@@ -30,8 +30,7 @@ namespace Modules.Users.Application.Users.DomainEvents
                 true);
 
             await eventBus.PublishAsync(
-                Topics.SellerActivated,
-                IntegrationEnvelope.FromEvent(integrationEvent),
+                IntegrationEventEnvelop.Create(Exchanges.SellerActivated, integrationEvent),
                 cancellationToken);
         }
     }

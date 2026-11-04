@@ -44,8 +44,8 @@ namespace Modules.Users.Infrastructure
                 .AddCacheHealthCheck()
                 .AddBlobStorage(configuration)
                 .AddBlobStorageHealthCheck()
-                .AddServiceBus(configuration)
-                .AddServiceBusHealthCheck()
+                .AddMessageBroker(configuration)
+                .AddMessageBrokerHealthCheck()
                 .AddOutbox(configuration);
 
             return services;

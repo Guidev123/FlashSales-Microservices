@@ -29,8 +29,7 @@ namespace Modules.Users.Application.Users.DomainEvents
                 notification.LastName);
 
             await eventBus.PublishAsync(
-                Topics.UserProfileUpdated,
-                IntegrationEnvelope.FromEvent(integrationEvent),
+                IntegrationEventEnvelop.Create(Exchanges.UserProfileUpdated, integrationEvent),
                 cancellationToken);
         }
     }

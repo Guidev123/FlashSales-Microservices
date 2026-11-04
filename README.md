@@ -6,7 +6,7 @@ Flash Sales is a microservices platform for running high-demand, time-boxed prod
 
 - **Keycloak-backed identity**, with permission-based authorization resolved over gRPC and cached in Redis, plus two distinct OAuth2 flows (client-credentials and On-Behalf-Of token exchange) chosen per call.
 - **Event-sourced `Order` aggregate** on Marten, with CQRS read projections materialized into MongoDB — the write model is an immutable event stream, the read model is purpose-built for queries.
-- **Transactional Outbox and Inbox** in every module, backed by Azure Service Bus, with idempotency baked into the mediator pipeline instead of hand-rolled per handler.
+- **Transactional Outbox and Inbox** in every module, backed by RabbitMQ, with idempotency baked into the mediator pipeline instead of hand-rolled per handler.
 - **Orchestrated saga** driving order creation across Launches, Payments and Coupons, with explicit compensation and two independent sweep jobs as a safety net.
 - **Discount Coupons** as their own bounded context (percentage and fixed discounts, usage limits, validity windows), redeemed and released as a saga step and rolled out behind a feature flag.
 - **Full-text product search** in the Catalog, powered by Elasticsearch and fed by Debezium change data capture over Kafka — no dual writes from the service.
@@ -24,7 +24,7 @@ Flash Sales is a microservices platform for running high-demand, time-boxed prod
 
 ![Flash Sales Architecture](docs/images/flash-sales-architecture.webp)
 
-A front-end authenticates against **Keycloak** via Authorization Code Flow with PKCE, then talks to the platform through an **API Gateway**, which routes to a Kubernetes-hosted cluster of eight bounded-context services and the analytics service collector. Every request carries a Keycloak-issued JWT, validated independently by the service handling it — the gateway routes, it does not authorize. Services communicate synchronously over **gRPC** and resilient HTTP, and asynchronously over **Azure Service Bus** through a per-module Outbox/Inbox pipeline. Each service owns its own database — PostgreSQL for most, with MongoDB alongside it for Orders' read model and Cassandra for seller analytics — and the shared infrastructure around the cluster — Redis for caching, Azure App Configuration for flags and config — is opted into per service. Orders' data is split across a write model (the Marten event stream) and a read model (MongoDB projections), and the Catalog is additionally projected into **Elasticsearch** to power full-text product search: a **Debezium** connector captures changes from the Catalog database, streams them through **Kafka**, and keeps the search index up to date, exactly as drawn in the diagram.
+A front-end authenticates against **Keycloak** via Authorization Code Flow with PKCE, then talks to the platform through an **API Gateway**, which routes to a Kubernetes-hosted cluster of eight bounded-context services and the analytics service collector. Every request carries a Keycloak-issued JWT, validated independently by the service handling it — the gateway routes, it does not authorize. Services communicate synchronously over **gRPC** and resilient HTTP, and asynchronously over **RabbitMQ** through a per-module Outbox/Inbox pipeline. Each service owns its own database — PostgreSQL for most, with MongoDB alongside it for Orders' read model and Cassandra for seller analytics — and the shared infrastructure around the cluster — Redis for caching, Azure App Configuration for flags and config — is opted into per service. Orders' data is split across a write model (the Marten event stream) and a read model (MongoDB projections), and the Catalog is additionally projected into **Elasticsearch** to power full-text product search: a **Debezium** connector captures changes from the Catalog database, streams them through **Kafka**, and keeps the search index up to date, exactly as drawn in the diagram.
 ## Bounded Contexts
 
 | Service | Responsibility | Persistence | Notable role |
@@ -55,7 +55,7 @@ The read side is a proper **CQRS split**: queries against Orders are served from
 
 ## Messaging Reliability — Outbox / Inbox
 
-Every module implements the transactional **Outbox pattern**: domain events raised inside a request are written to an outbox table in the same database transaction as the business change, then asynchronously drained and published to **Azure Service Bus** by a background processor — no dual-write, no lost events on a mid-request crash. Symmetrically, every module implements the **Inbox pattern** to consume integration events from other bounded contexts idempotently, deduplicating via a consumer ledger so a redelivered Service Bus message is a no-op, not a double-apply. Both patterns are generic, reusable building blocks parameterized per module by schema and subscribed topics, paired with dedicated pipeline behaviors in the mediator so individual handlers never have to hand-roll idempotency.
+Every module implements the transactional **Outbox pattern**: domain events raised inside a request are written to an outbox table in the same database transaction as the business change, then asynchronously drained and published to **RabbitMQ** by a background processor — no dual-write, no lost events on a mid-request crash. Symmetrically, every module implements the **Inbox pattern** to consume integration events from other bounded contexts idempotently, deduplicating via a consumer ledger so a redelivered RabbitMQ message is a no-op, not a double-apply. Both patterns are generic, reusable building blocks parameterized per module by schema and the exchanges it consumes, paired with dedicated pipeline behaviors in the mediator so individual handlers never have to hand-roll idempotency.
 
 ## Orchestrated Saga
 
@@ -67,7 +67,7 @@ Discount coupons live in their own bounded context rather than inside Orders. A 
 
 ## Waiting Room
 
-`flash-sales.waiting-room` is the platform's fairness layer for high-demand launches, built to absorb the burst of buyers hitting a launch at the same instant. Customers who join within the initial window are admitted in **randomized order** rather than raw arrival order, so people with a faster network path to the server don't get a structural advantage; the service also owns the queue behind payment, so that when a payment window expires the reservation can pass to the next customer in line. It has its own `WaitingRoomDb`, validates Keycloak JWTs like every other service, and communicates with the rest of the platform through Azure Service Bus integration events.
+`flash-sales.waiting-room` is the platform's fairness layer for high-demand launches, built to absorb the burst of buyers hitting a launch at the same instant. Customers who join within the initial window are admitted in **randomized order** rather than raw arrival order, so people with a faster network path to the server don't get a structural advantage; the service also owns the queue behind payment, so that when a payment window expires the reservation can pass to the next customer in line. It has its own `WaitingRoomDb`, validates Keycloak JWTs like every other service, and communicates with the rest of the platform through RabbitMQ integration events.
 
 ## Payment Gateway
 
@@ -97,11 +97,11 @@ The Catalog supports **full-text search** over products, so shoppers can find it
 
 Distributed tracing runs on **OpenTelemetry**, instrumenting ASP.NET Core, HttpClient, gRPC clients, EF Core, and Redis, exported over OTLP to both **Jaeger** and **Seq**'s native OTLP ingestion — every request is traceable across service boundaries by a single `TraceId`, gRPC hops included. Structured logging runs on **Serilog**, enriched with machine name, thread id, environment, and — critically — span correlation, so every log line carries the current trace's `TraceId`/`SpanId` in both HTTP request context and background-job execution, not just the request path.
 
-Health checks are granular and per-service by design: each service exposes a live/ready split (`/health/live`, `/health/ready`) reporting only on the dependencies it actually opted into — Postgres, Redis, Service Bus, OIDC metadata, Blob Storage, downstream gRPC availability — instead of every service reporting on infrastructure it never touches.
+Health checks are granular and per-service by design: each service exposes a live/ready split (`/health/live`, `/health/ready`) reporting only on the dependencies it actually opted into — Postgres, Redis, OIDC metadata, Blob Storage, downstream gRPC availability — instead of every service reporting on infrastructure it never touches.
 
 ## Inter-Service Communication
 
-**gRPC** carries synchronous cross-service calls: Users hosts a permissions gRPC server exposing the standard gRPC Health Checking Protocol, and every other service is an authenticated gRPC client with its own gRPC-availability health check. Saga steps that need a synchronous round trip use resilient typed HTTP clients with timeout, retry, and circuit-breaker policies per downstream dependency. Everything else — cross-context propagation that doesn't need an immediate answer — flows asynchronously as integration events over **Azure Service Bus** through the Outbox/Inbox pipeline.
+**gRPC** carries synchronous cross-service calls: Users hosts a permissions gRPC server exposing the standard gRPC Health Checking Protocol, and every other service is an authenticated gRPC client with its own gRPC-availability health check. Saga steps that need a synchronous round trip use resilient typed HTTP clients with timeout, retry, and circuit-breaker policies per downstream dependency. Everything else — cross-context propagation that doesn't need an immediate answer — flows asynchronously as integration events over **RabbitMQ** through the Outbox/Inbox pipeline.
 
 ## Storage
 
@@ -109,7 +109,7 @@ PostgreSQL is scoped one schema per module, written through EF Core and read thr
 
 ## Composable Infrastructure Building Blocks
 
-A deliberate departure from the assumption — valid in the original modular monolith, wrong for independently deployable services — that every module needs identical infrastructure. A minimal core wires only what's truly universal: the mediator pipeline, authentication/authorization, exception handling, and baseline health checks. Cache, Blob Storage, and Service Bus are independent, explicitly opt-in building blocks that each module's own composition root calls only for what it uses — Blob Storage is wired for Catalog and Users and nowhere else, for instance. This keeps each service's dependency graph, and its health-check surface, an honest reflection of what it actually needs, and lets any module opt out of a concern independently without touching shared code — which is exactly what let Orders adopt an entirely different persistence model for its aggregate without forking the shared infrastructure layer.
+A deliberate departure from the assumption — valid in the original modular monolith, wrong for independently deployable services — that every module needs identical infrastructure. A minimal core wires only what's truly universal: the mediator pipeline, authentication/authorization, exception handling, and baseline health checks. Cache, Blob Storage, and RabbitMQ are independent, explicitly opt-in building blocks that each module's own composition root calls only for what it uses — Blob Storage is wired for Catalog and Users and nowhere else, for instance. This keeps each service's dependency graph, and its health-check surface, an honest reflection of what it actually needs, and lets any module opt out of a concern independently without touching shared code — which is exactly what let Orders adopt an entirely different persistence model for its aggregate without forking the shared infrastructure layer.
 
 ## API Gateway & Deployment
 
@@ -127,7 +127,7 @@ The full local dependency stack is defined in [`docker/docker-compose.yml`](dock
 | `seq` | Structured log sink + OTLP trace ingestion |
 | `jaeger` | Distributed trace visualization |
 | `azurite` | Local Azure Blob Storage emulator |
-| `servicebus-emulator` (+ `servicebus-mssql`) | Local Azure Service Bus emulator |
+| `rabbitmq` | Local RabbitMQ broker (AMQP 5672, management UI 15672) |
 | `app-configuration` | Azure App Configuration emulator — feature flags and dynamic config |
 | `kafka` | Event streaming backbone for the service collector, seller analytics and Debezium CDC for the Catalog search index |
 | `mongodb` | Orders CQRS read projections |
@@ -148,7 +148,7 @@ Then run any service from `src/Apps/APIs/FlashSales.<Name>.Api` — each is a st
 | Read-model persistence | Dapper, MongoDB (Orders projections), Cassandra (seller analytics views) |
 | Mediator / pipeline | MidR (commands, queries, notifications, pipeline behaviors) |
 | Validation | FluentValidation |
-| Messaging | Azure Service Bus, Kafka |
+| Messaging | RabbitMQ, Kafka |
 | Change data capture / full-text search | Debezium, Elasticsearch |
 | Cache | Redis (StackExchange.Redis) |
 | Identity | Keycloak (OIDC, JWT Bearer) |

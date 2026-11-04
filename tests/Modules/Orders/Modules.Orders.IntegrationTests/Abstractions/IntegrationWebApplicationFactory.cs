@@ -1,4 +1,3 @@
-using Azure.Messaging.ServiceBus;
 using DotNet.Testcontainers.Builders;
 using FlashSales.Application.Authorization;
 using Marten;
@@ -17,7 +16,6 @@ using Npgsql;
 using System.Net;
 using Testcontainers.MongoDb;
 using Testcontainers.PostgreSql;
-using Testcontainers.ServiceBus;
 using WireMock.RequestBuilders;
 using WireMock.ResponseBuilders;
 using WireMock.Server;
@@ -37,13 +35,6 @@ namespace Modules.Orders.IntegrationTests.Abstractions
             .WithPassword("postgres")
             .Build();
 
-        private readonly ServiceBusContainer _serviceBusContainer = new ServiceBusBuilder("mcr.microsoft.com/azure-messaging/servicebus-emulator:latest")
-            .WithAcceptLicenseAgreement(true)
-            .WithResourceMapping(
-                new FileInfo(Path.Combine(AppContext.BaseDirectory, "Abstractions", "servicebus.config.json")),
-                new FileInfo("/ServiceBus_Emulator/ConfigFiles/Config.json"))
-            .Build();
-
         private readonly MongoDbContainer _mongoContainer = new MongoDbBuilder().Build();
 
         private readonly WireMockServer _wireMock = WireMockServer.Start();
@@ -55,6 +46,10 @@ namespace Modules.Orders.IntegrationTests.Abstractions
             builder.UseContentRoot(AppContext.BaseDirectory);
 
             builder.UseSetting("ConnectionStrings:Postgres", _postgresContainer.GetConnectionString());
+            // Broker consumers are removed in tests; the values only need to pass RabbitSharp option validation.
+            builder.UseSetting("BrokerOptions:Hosts:0", "localhost");
+            builder.UseSetting("BrokerOptions:Username", "test");
+            builder.UseSetting("BrokerOptions:Password", "test");
             builder.UseSetting("ConnectionStrings:Mongo", _mongoContainer.GetConnectionString());
             builder.UseSetting("Mongo:DatabaseName", "orders_test");
             builder.UseSetting("Authentication:MetadataAddress",
@@ -89,7 +84,6 @@ namespace Modules.Orders.IntegrationTests.Abstractions
             builder.ConfigureServices(services =>
             {
                 RemoveHostedServices(services);
-                ReplaceServiceBusClient(services);
                 ReplacePermissionService(services);
                 ReplaceHttpContextAccessor(services);
             });
@@ -105,7 +99,6 @@ namespace Modules.Orders.IntegrationTests.Abstractions
         {
             SeedWireMockDefaults();
 
-            await _serviceBusContainer.StartAsync();
             await _postgresContainer.StartAsync();
             await _mongoContainer.StartAsync();
             await MigrateAsync();
@@ -114,7 +107,6 @@ namespace Modules.Orders.IntegrationTests.Abstractions
         public new async Task DisposeAsync()
         {
             await _postgresContainer.DisposeAsync();
-            await _serviceBusContainer.DisposeAsync();
             await _mongoContainer.DisposeAsync();
             _wireMock.Stop();
         }
@@ -231,15 +223,6 @@ namespace Modules.Orders.IntegrationTests.Abstractions
 
             foreach (var descriptor in descriptors)
                 services.Remove(descriptor);
-        }
-
-        private void ReplaceServiceBusClient(IServiceCollection services)
-        {
-            var descriptor = services.FirstOrDefault(d => d.ServiceType == typeof(ServiceBusClient));
-            if (descriptor is not null)
-                services.Remove(descriptor);
-
-            services.AddSingleton(new ServiceBusClient(_serviceBusContainer.GetConnectionString()));
         }
 
         private void ReplacePermissionService(IServiceCollection services)

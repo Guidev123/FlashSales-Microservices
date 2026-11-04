@@ -2,6 +2,7 @@ using FlashSales.Application.Abstractions;
 using FlashSales.Endpoints.Endpoints;
 using FlashSales.Infrastructure;
 using FlashSales.Infrastructure.Extensions;
+using FlashSales.Infrastructure.Inbox;
 using FlashSales.Infrastructure.Interceptors;
 using FlashSales.Infrastructure.Observability;
 using Microsoft.EntityFrameworkCore;
@@ -35,8 +36,8 @@ namespace Modules.Launches.Infrastructure
                 .AddData(configuration)
                 .AddCache(configuration)
                 .AddCacheHealthCheck()
-                .AddServiceBus(configuration)
-                .AddServiceBusHealthCheck()
+                .AddMessageBroker(configuration)
+                .AddMessageBrokerHealthCheck()
                 .AddOutbox(configuration)
                 .AddInbox(configuration)
                 .AddEndpoints()
@@ -81,13 +82,13 @@ namespace Modules.Launches.Infrastructure
         {
             services.AddModuleInbox<IUnitOfWork>(
                 configuration, "Launches", Schemas.Launches,
-                Users.Contracts.IntegrationEvents.Topics.SellerActivated,
-                Users.Contracts.IntegrationEvents.Topics.UserProfileUpdated,
-                Users.Contracts.IntegrationEvents.Topics.SellerProfilePictureUpdated,
-                Users.Contracts.IntegrationEvents.Topics.RoleAssigned,
-                Users.Contracts.IntegrationEvents.Topics.RoleUnassigned,
-                Users.Contracts.IntegrationEvents.Topics.RolePermissionGranted,
-                Users.Contracts.IntegrationEvents.Topics.RolePermissionRevoked);
+                InboxQueue.For<Users.Contracts.IntegrationEvents.SellerActivatedIntegrationEvent>(Users.Contracts.IntegrationEvents.Exchanges.SellerActivated),
+                InboxQueue.For<Users.Contracts.IntegrationEvents.UserProfileUpdatedIntegrationEvent>(Users.Contracts.IntegrationEvents.Exchanges.UserProfileUpdated),
+                InboxQueue.For<Users.Contracts.IntegrationEvents.SellerProfilePictureUpdatedIntegrationEvent>(Users.Contracts.IntegrationEvents.Exchanges.SellerProfilePictureUpdated),
+                InboxQueue.For<Users.Contracts.IntegrationEvents.RoleAssignedIntegrationEvent>(Users.Contracts.IntegrationEvents.Exchanges.RoleAssigned),
+                InboxQueue.For<Users.Contracts.IntegrationEvents.RoleUnassignedIntegrationEvent>(Users.Contracts.IntegrationEvents.Exchanges.RoleUnassigned),
+                InboxQueue.For<Users.Contracts.IntegrationEvents.RolePermissionGrantedIntegrationEvent>(Users.Contracts.IntegrationEvents.Exchanges.RolePermissionGranted),
+                InboxQueue.For<Users.Contracts.IntegrationEvents.RolePermissionRevokedIntegrationEvent>(Users.Contracts.IntegrationEvents.Exchanges.RolePermissionRevoked));
             return services;
         }
 

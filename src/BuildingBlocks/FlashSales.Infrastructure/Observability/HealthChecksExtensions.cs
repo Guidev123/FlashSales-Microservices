@@ -3,6 +3,7 @@ using FlashSales.Infrastructure.Observability.HealthChecks;
 using Grpc.Health.V1;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using MongoDB.Driver;
 using StackExchange.Redis;
@@ -37,11 +38,16 @@ namespace FlashSales.Infrastructure.Observability
             return services;
         }
 
-        public static IServiceCollection AddServiceBusHealthCheck(this IServiceCollection services)
+        public static IServiceCollection AddMessageBrokerHealthCheck(this IServiceCollection services)
         {
+            services.TryAddSingleton<RabbitMqHealthConnection>();
+
             services
                 .AddHealthChecks()
-                .AddCheck<ServiceBusClientHealthCheck>("service-bus", tags: [ReadyTag]);
+                .AddRabbitMQ(
+                    sp => sp.GetRequiredService<RabbitMqHealthConnection>().GetAsync(),
+                    name: "rabbitmq",
+                    tags: [ReadyTag]);
 
             return services;
         }

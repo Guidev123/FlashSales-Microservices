@@ -1,6 +1,6 @@
 namespace Modules.Orders.Contracts.IntegrationEvents
 {
-    public static class Topics
+    public static class Exchanges
     {
         public const string OrderConfirmed = "flash-sales.orders.order-confirmed";
         public const string OrderCancelled = "flash-sales.orders.order-cancelled";

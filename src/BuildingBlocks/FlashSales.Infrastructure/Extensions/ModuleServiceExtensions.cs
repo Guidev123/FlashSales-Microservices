@@ -1,6 +1,6 @@
 using FlashSales.Application.Abstractions;
 using FlashSales.Application.Authorization;
-using FlashSales.Application.Bus;
+using RabbitSharp.Abstractions;
 using FlashSales.Application.Inbox;
 using FlashSales.Application.Outbox;
 using FlashSales.Endpoints.Endpoints;
@@ -75,7 +75,7 @@ namespace FlashSales.Infrastructure.Extensions
             IConfiguration configuration,
             string moduleName,
             string schema,
-            params string[] topics)
+            params InboxQueue[] queues)
             where TUnitOfWork : class, IUnitOfWork
         {
             services.AddScoped<ModuleInboxRepository<TUnitOfWork>>(sp =>
@@ -111,16 +111,13 @@ namespace FlashSales.Infrastructure.Extensions
 
             services.AddSingleton<IEndpoint>(_ => new InboxFailuresEndpoint(moduleName));
 
-            var subscriptionName = $"{moduleName.ToLower()}.sub";
-
             services.AddSingleton<ModuleInboxConsumer<TUnitOfWork>>(sp =>
                 new ModuleInboxConsumer<TUnitOfWork>(
-                    sp.GetRequiredService<IEventBus>(),
+                    sp.GetRequiredService<IBus>(),
                     sp,
                     sp.GetRequiredService<ILogger<ModuleInboxConsumer<TUnitOfWork>>>(),
                     moduleName,
-                    subscriptionName,
-                    topics));
+                    queues));
 
             services.AddHostedService(
                 sp => sp.GetRequiredService<ModuleInboxConsumer<TUnitOfWork>>());

@@ -4,9 +4,9 @@ namespace FlashSales.Application.Extensions
 {
     public static class JsonSerializerOptionsExtensions
     {
-        private static readonly JsonSerializerOptions _jsonOptions = new JsonSerializerOptions()
+        private static readonly JsonSerializerOptions _jsonOptions = new()
         {
-            PropertyNameCaseInsensitive = true
+            PropertyNameCaseInsensitive = true,
         };
 
         public static JsonSerializerOptions GetDefault()

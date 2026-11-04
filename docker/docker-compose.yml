@@ -128,57 +128,25 @@ services:
       retries: 10
     restart: unless-stopped
 
-  servicebus-mssql:
-    image: mcr.microsoft.com/mssql/server:2022-latest
-    container_name: servicebus-mssql
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    container_name: rabbitmq
     environment:
-      ACCEPT_EULA: "Y"
-      MSSQL_SA_PASSWORD: "FlashSales@Passw0rd"
-      MSSQL_PID: Developer
-    ports:
-      - "1433:1433"
-    volumes:
-      - servicebus_mssql_data:/var/opt/mssql
-    networks:
-      - backend
-    healthcheck:
-      test:
-        [
-          "CMD-SHELL",
-          "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P 'FlashSales@Passw0rd' -C -Q 'SELECT 1' -b",
-        ]
-      interval: 10s
-      timeout: 5s
-      retries: 15
-    restart: unless-stopped
-
-  servicebus-emulator:
-    image: mcr.microsoft.com/azure-messaging/servicebus-emulator:latest
-    container_name: servicebus-emulator
-    environment:
-      ACCEPT_EULA: "Y"
-      SQL_SERVER: servicebus-mssql
-      MSSQL_SA_PASSWORD: "FlashSales@Passw0rd"
+      RABBITMQ_DEFAULT_USER: app
+      RABBITMQ_DEFAULT_PASS: app_pass
     ports:
       - "5672:5672"
+      - "15672:15672"
     volumes:
-      - ./servicebus-config.json:/ServiceBus_Emulator/ConfigFiles/Config.json
-    depends_on:
-      servicebus-mssql:
-        condition: service_healthy
+      - rabbitmq_data:/var/lib/rabbitmq
     networks:
       - backend
-    restart: unless-stopped
     healthcheck:
-      test:
-        [
-          "CMD-SHELL",
-          "bash -c '</dev/tcp/localhost/5672' 2>/dev/null && echo ok || exit 1",
-        ]
-      start_period: 30s
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
       interval: 10s
       timeout: 5s
       retries: 10
+    restart: unless-stopped
 
   app-configuration:
     image: mcr.microsoft.com/azure-app-configuration/app-configuration-emulator:1.2.0
@@ -250,7 +218,7 @@ volumes:
   redis_data:
   seq_data:
   azurite_data:
-  servicebus_mssql_data:
+  rabbitmq_data:
   kafka_data:
   mongodb_data:
 

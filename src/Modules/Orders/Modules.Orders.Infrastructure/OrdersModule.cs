@@ -3,6 +3,7 @@ using FlashSales.Application.Authorization;
 using FlashSales.Endpoints.Endpoints;
 using FlashSales.Infrastructure;
 using FlashSales.Infrastructure.Extensions;
+using FlashSales.Infrastructure.Inbox;
 using FlashSales.Infrastructure.Http;
 using FlashSales.Infrastructure.Interceptors;
 using FlashSales.Infrastructure.Mongo;
@@ -50,8 +51,8 @@ namespace Modules.Orders.Infrastructure
                 .AddData(configuration)
                 .AddCache(configuration)
                 .AddCacheHealthCheck()
-                .AddServiceBus(configuration)
-                .AddServiceBusHealthCheck()
+                .AddMessageBroker(configuration)
+                .AddMessageBrokerHealthCheck()
                 .AddOutbox(configuration)
                 .AddInbox(configuration)
                 .AddEndpoints()
@@ -100,16 +101,17 @@ namespace Modules.Orders.Infrastructure
         {
             services.AddModuleInbox<IUnitOfWork>(
                 configuration, "Orders", Schemas.Orders,
-                Launches.Contracts.IntegrationEvents.Topics.LaunchActivated,
-                Launches.Contracts.IntegrationEvents.Topics.LaunchEnded,
-                Launches.Contracts.IntegrationEvents.Topics.LaunchCancelled,
-                Payments.Contracts.IntegrationEvents.Topics.PaymentCompleted,
-                Payments.Contracts.IntegrationEvents.Topics.PaymentFailed,
-                Payments.Contracts.IntegrationEvents.Topics.PaymentRefunded,
-                Users.Contracts.IntegrationEvents.Topics.RoleAssigned,
-                Users.Contracts.IntegrationEvents.Topics.RoleUnassigned,
-                Users.Contracts.IntegrationEvents.Topics.RolePermissionGranted,
-                Users.Contracts.IntegrationEvents.Topics.RolePermissionRevoked);
+                InboxQueue.For<Launches.Contracts.IntegrationEvents.LaunchActivatedIntegrationEvent>(Launches.Contracts.IntegrationEvents.Exchanges.LaunchActivated),
+                InboxQueue.For<Launches.Contracts.IntegrationEvents.LaunchEndedIntegrationEvent>(Launches.Contracts.IntegrationEvents.Exchanges.LaunchEnded),
+                InboxQueue.For<Launches.Contracts.IntegrationEvents.LaunchSoldOutIntegrationEvent>(Launches.Contracts.IntegrationEvents.Exchanges.LaunchSoldOut),
+                InboxQueue.For<Launches.Contracts.IntegrationEvents.LaunchCancelledIntegrationEvent>(Launches.Contracts.IntegrationEvents.Exchanges.LaunchCancelled),
+                InboxQueue.For<Payments.Contracts.IntegrationEvents.PaymentCompletedIntegrationEvent>(Payments.Contracts.IntegrationEvents.Exchanges.PaymentCompleted),
+                InboxQueue.For<Payments.Contracts.IntegrationEvents.PaymentFailedIntegrationEvent>(Payments.Contracts.IntegrationEvents.Exchanges.PaymentFailed),
+                InboxQueue.For<Payments.Contracts.IntegrationEvents.PaymentRefundedIntegrationEvent>(Payments.Contracts.IntegrationEvents.Exchanges.PaymentRefunded),
+                InboxQueue.For<Users.Contracts.IntegrationEvents.RoleAssignedIntegrationEvent>(Users.Contracts.IntegrationEvents.Exchanges.RoleAssigned),
+                InboxQueue.For<Users.Contracts.IntegrationEvents.RoleUnassignedIntegrationEvent>(Users.Contracts.IntegrationEvents.Exchanges.RoleUnassigned),
+                InboxQueue.For<Users.Contracts.IntegrationEvents.RolePermissionGrantedIntegrationEvent>(Users.Contracts.IntegrationEvents.Exchanges.RolePermissionGranted),
+                InboxQueue.For<Users.Contracts.IntegrationEvents.RolePermissionRevokedIntegrationEvent>(Users.Contracts.IntegrationEvents.Exchanges.RolePermissionRevoked));
             return services;
         }
 

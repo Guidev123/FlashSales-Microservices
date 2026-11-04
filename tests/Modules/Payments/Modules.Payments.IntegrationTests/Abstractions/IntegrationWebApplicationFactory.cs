@@ -1,4 +1,3 @@
-using Azure.Messaging.ServiceBus;
 using DotNet.Testcontainers.Builders;
 using FlashSales.Application.Authorization;
 using Microsoft.AspNetCore.Hosting;
@@ -11,7 +10,6 @@ using Modules.Payments.Application.Payments.Services;
 using Modules.Payments.Infrastructure.Database;
 using Npgsql;
 using Testcontainers.PostgreSql;
-using Testcontainers.ServiceBus;
 
 namespace Modules.Payments.IntegrationTests.Abstractions
 {
@@ -23,13 +21,6 @@ namespace Modules.Payments.IntegrationTests.Abstractions
             .WithPassword("postgres")
             .Build();
 
-        private readonly ServiceBusContainer _serviceBusContainer = new ServiceBusBuilder("mcr.microsoft.com/azure-messaging/servicebus-emulator:latest")
-            .WithAcceptLicenseAgreement(true)
-            .WithResourceMapping(
-                new FileInfo(Path.Combine(AppContext.BaseDirectory, "Abstractions", "servicebus.config.json")),
-                new FileInfo("/ServiceBus_Emulator/ConfigFiles/Config.json"))
-            .Build();
-
         internal FakePaymentGatewayService PaymentGateway { get; } = new();
         internal FakePermissionService PermissionService { get; } = new();
 
@@ -38,6 +29,10 @@ namespace Modules.Payments.IntegrationTests.Abstractions
             builder.UseContentRoot(AppContext.BaseDirectory);
 
             builder.UseSetting("ConnectionStrings:Postgres", _postgresContainer.GetConnectionString());
+            // Broker consumers are removed in tests; the values only need to pass RabbitSharp option validation.
+            builder.UseSetting("BrokerOptions:Hosts:0", "localhost");
+            builder.UseSetting("BrokerOptions:Username", "test");
+            builder.UseSetting("BrokerOptions:Password", "test");
             builder.UseSetting("Authentication:MetadataAddress",
                 "https://test.auth/.well-known/openid-configuration");
             builder.UseSetting("Authentication:TokenValidationParameters:ValidIssuer",
@@ -58,7 +53,6 @@ namespace Modules.Payments.IntegrationTests.Abstractions
             builder.ConfigureServices(services =>
             {
                 RemoveHostedServices(services);
-                ReplaceServiceBusClient(services);
                 ReplacePaymentGatewayService(services);
                 ReplacePermissionService(services);
             });
@@ -72,7 +66,6 @@ namespace Modules.Payments.IntegrationTests.Abstractions
 
         public async Task InitializeAsync()
         {
-            await _serviceBusContainer.StartAsync();
             await _postgresContainer.StartAsync();
             await MigrateAsync();
         }
@@ -80,7 +73,6 @@ namespace Modules.Payments.IntegrationTests.Abstractions
         public new async Task DisposeAsync()
         {
             await _postgresContainer.DisposeAsync();
-            await _serviceBusContainer.DisposeAsync();
         }
 
         public async Task ResetDatabaseAsync()
@@ -113,15 +105,6 @@ namespace Modules.Payments.IntegrationTests.Abstractions
 
             foreach (var descriptor in descriptors)
                 services.Remove(descriptor);
-        }
-
-        private void ReplaceServiceBusClient(IServiceCollection services)
-        {
-            var descriptor = services.FirstOrDefault(d => d.ServiceType == typeof(ServiceBusClient));
-            if (descriptor is not null)
-                services.Remove(descriptor);
-
-            services.AddSingleton(new ServiceBusClient(_serviceBusContainer.GetConnectionString()));
         }
 
         private void ReplacePaymentGatewayService(IServiceCollection services)

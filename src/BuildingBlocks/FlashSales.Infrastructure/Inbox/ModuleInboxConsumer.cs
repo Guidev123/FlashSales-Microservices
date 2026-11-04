@@ -1,75 +1,110 @@
 using FlashSales.Application.Abstractions;
-using FlashSales.Application.Bus;
-using FlashSales.Application.Extensions;
 using FlashSales.Application.Messaging;
 using FlashSales.Infrastructure.Database;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Newtonsoft.Json;
-using System.Text;
+using RabbitSharp.Abstractions;
 
 namespace FlashSales.Infrastructure.Inbox
 {
     public sealed class ModuleInboxConsumer<TUnitOfWork>(
-        IEventBus eventBus,
+        IBus bus,
         IServiceProvider serviceProvider,
         ILogger<ModuleInboxConsumer<TUnitOfWork>> logger,
         string moduleName,
-        string subscriptionName,
-        string[] topics
-    ) : BackgroundService
+        InboxQueue[] queues
+        ) : BackgroundService
         where TUnitOfWork : IUnitOfWork
     {
         private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(30);
-        private readonly List<IAsyncDisposable> _subscriptions = [];
+
+        private readonly HashSet<string> _consumedQueues = [];
+        private readonly SemaphoreSlim _reconsumeSignal = new(0);
+        private CancellationToken _stoppingToken;
 
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
-            while (!stoppingToken.IsCancellationRequested)
+            _stoppingToken = stoppingToken;
+            bus.SubscriptionInterrupted += OnSubscriptionInterruptedAsync;
+
+            try
             {
-                try
+                while (!stoppingToken.IsCancellationRequested)
                 {
-                    await SubscribeAsync(stoppingToken);
-                    logger.LogInformation("[{Module}] Subscribed to integration event topics", moduleName);
+                    try
+                    {
+                        await ConsumePendingAsync();
+                        logger.LogInformation("[{Module}] Consuming integration event queues", moduleName);
 
-                    await Task.Delay(Timeout.Infinite, stoppingToken);
-                }
-                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-                {
-                    break;
-                }
-                catch (Exception ex)
-                {
-                    logger.LogWarning(ex,
-                        "[{Module}] Failed to subscribe to Service Bus. Retrying in {Delay}s...",
-                        moduleName,
-                        RetryDelay.TotalSeconds);
+                        await _reconsumeSignal.WaitAsync(stoppingToken);
+                    }
+                    catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
+                    {
+                        logger.LogWarning(ex,
+                            "[{Module}] Failed to start consuming from the message broker. Retrying in {Delay}s...",
+                            moduleName,
+                            RetryDelay.TotalSeconds);
 
-                    await DisposeSubscriptionsAsync();
-                    await Task.Delay(RetryDelay, stoppingToken);
+                        await Task.Delay(RetryDelay, stoppingToken);
+                    }
                 }
             }
-
-            await DisposeSubscriptionsAsync();
-            logger.LogInformation("[{Module}] Unsubscribed from integration event topics", moduleName);
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+            }
+            finally
+            {
+                bus.SubscriptionInterrupted -= OnSubscriptionInterruptedAsync;
+                logger.LogInformation("[{Module}] Stopped consuming integration event queues", moduleName);
+            }
         }
 
-        private async Task SubscribeAsync(CancellationToken cancellationToken)
+        private async Task ConsumePendingAsync()
         {
-            foreach (var topic in topics)
+            foreach (var queue in queues)
             {
-                var subscription = await eventBus.SubscribeAsync(
-                    topic,
-                    subscriptionName,
-                    HandleAsync,
-                    cancellationToken: cancellationToken);
+                var queueName = queue.GetQueueName(moduleName);
 
-                _subscriptions.Add(subscription);
+                lock (_consumedQueues)
+                {
+                    if (_consumedQueues.Contains(queueName))
+                        continue;
+                }
+
+                await queue.ConsumeAsync(bus, moduleName, HandleAsync);
+
+                lock (_consumedQueues)
+                {
+                    _consumedQueues.Add(queueName);
+                }
             }
         }
 
-        private async Task HandleAsync(ConsumedMessage message, CancellationToken cancellationToken)
+        private Task OnSubscriptionInterruptedAsync(SubscriptionInterruptedEventArgs args)
+        {
+            bool wasOurs;
+
+            lock (_consumedQueues)
+            {
+                wasOurs = _consumedQueues.Remove(args.QueueName);
+            }
+
+            if (!wasOurs)
+                return Task.CompletedTask;
+
+            logger.LogError(
+                "[{Module}] Consumer on {Queue} stopped ({Reason}). Restarting it...",
+                moduleName,
+                args.QueueName,
+                args.Reason);
+
+            _reconsumeSignal.Release();
+
+            return Task.CompletedTask;
+        }
+
+        private async Task HandleAsync(IntegrationEvent integrationEvent)
         {
             await using var scope = serviceProvider.CreateAsyncScope();
             var unitOfWork = scope.ServiceProvider.GetRequiredService<TUnitOfWork>();
@@ -77,32 +112,20 @@ namespace FlashSales.Infrastructure.Inbox
 
             try
             {
-                var integrationEvent = JsonConvert.DeserializeObject<IntegrationEvent>(
-                    Encoding.UTF8.GetString(message.Body.Span),
-                    JsonSerializerSettingsExtensions.Instance)!;
-
-                await unitOfWork.BeginTransactionAsync(cancellationToken);
-                await inboxRepository.InsertAsync(integrationEvent, cancellationToken);
-                await unitOfWork.CommitAsync(cancellationToken);
+                await unitOfWork.BeginTransactionAsync(_stoppingToken);
+                await inboxRepository.InsertAsync(integrationEvent, _stoppingToken);
+                await unitOfWork.CommitAsync(_stoppingToken);
             }
             catch (Exception ex)
             {
                 logger.LogError(ex,
                     "[{Module}] Failed to persist integration event {MessageType} [{MessageId}] to inbox",
                     moduleName,
-                    message.MessageType,
-                    message.MessageId);
+                    integrationEvent.MessageType,
+                    integrationEvent.CorrelationId);
 
                 throw;
             }
-        }
-
-        private async Task DisposeSubscriptionsAsync()
-        {
-            foreach (var subscription in _subscriptions)
-                await subscription.DisposeAsync();
-
-            _subscriptions.Clear();
         }
     }
 }

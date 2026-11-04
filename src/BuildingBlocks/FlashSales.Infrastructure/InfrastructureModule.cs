@@ -1,19 +1,17 @@
-using Azure.Identity;
-using Azure.Messaging.ServiceBus;
 using Azure.Storage.Blobs;
 using FlashSales.Application.Behaviors;
 using FlashSales.Application.Bus;
 using FlashSales.Application.Cache;
+using FlashSales.Application.Extensions;
 using FlashSales.Application.Messaging;
 using FlashSales.Application.Storage;
 using FlashSales.Endpoints.Configurations;
 using FlashSales.Endpoints.Endpoints;
 using FlashSales.Infrastructure.Authentication;
 using FlashSales.Infrastructure.Authorization;
-using FlashSales.Infrastructure.Bus;
 using FlashSales.Infrastructure.Cache;
-using FlashSales.Infrastructure.Extensions;
 using FlashSales.Infrastructure.Interceptors;
+using FlashSales.Infrastructure.MessageBus;
 using FlashSales.Infrastructure.Middlewares;
 using FlashSales.Infrastructure.Observability;
 using FlashSales.Infrastructure.Storage;
@@ -26,9 +24,12 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using MidR.DependencyInjection;
+using RabbitSharp.DependencyInjection;
 using Serilog;
 using StackExchange.Redis;
 using System.Reflection;
+using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 
 namespace FlashSales.Infrastructure
 {
@@ -76,40 +77,44 @@ namespace FlashSales.Infrastructure
             return services;
         }
 
-        public static IServiceCollection AddServiceBus(
+        public static IServiceCollection AddMessageBroker(
             this IServiceCollection services,
             IConfiguration configuration)
         {
-            var clientOptions = new ServiceBusClientOptions
-            {
-                TransportType = ServiceBusTransportType.AmqpTcp,
-                RetryOptions = new ServiceBusRetryOptions
-                {
-                    Mode = ServiceBusRetryMode.Exponential,
-                    MaxRetries = 3,
-                    Delay = TimeSpan.FromMilliseconds(800),
-                    MaxDelay = TimeSpan.FromSeconds(60)
-                }
-            };
+            services.AddRabbitSharp(
+                configuration,
+                configureMessaging: messaging =>
+                    messaging.SerializerOptions = new JsonSerializerOptions(JsonSerializerOptionsExtensions.GetDefault())
+                    {
+                        TypeInfoResolver = new DefaultJsonTypeInfoResolver
+                        {
+                            Modifiers = { AllowNonPublicParameterlessConstructor }
+                        }
+                    });
 
-            services.AddSingleton(_ =>
-            {
-                var connectionString = configuration.GetConnectionString("ServiceBus");
-
-                if (string.IsNullOrWhiteSpace(connectionString))
-                    throw new InvalidOperationException("Connection string 'ServiceBus' is not configured.");
-
-                var parsed = AzureConnectionString.Parse(connectionString);
-
-                if (!parsed.HasCredentials("SharedAccessKey", "SharedAccessSignature"))
-                    return new ServiceBusClient(parsed.Endpoint.Host, new DefaultAzureCredential(), clientOptions);
-
-                return new ServiceBusClient(connectionString, clientOptions);
-            });
-
-            services.AddSingleton<IEventBus, AzureServiceBus>();
+            services.AddSingleton<IEventBus, EventBus>();
 
             return services;
+        }
+
+        // Integration events expose a private parameterless constructor (so only the Create factories are
+        // used in code), which System.Text.Json does not call on its own. The ConstructorInfo is resolved once
+        // per event type; Activator.CreateInstance(type, nonPublic: true) would redo the lookup on every
+        // message and deserialize ~2.5x slower.
+        private static void AllowNonPublicParameterlessConstructor(JsonTypeInfo typeInfo)
+        {
+            if (typeInfo.Kind != JsonTypeInfoKind.Object
+                || typeInfo.CreateObject is not null
+                || typeInfo.Type.IsAbstract
+                || !typeof(IntegrationEvent).IsAssignableFrom(typeInfo.Type))
+                return;
+
+            var constructor = typeInfo.Type.GetConstructor(
+                BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
+                Type.EmptyTypes);
+
+            if (constructor is not null)
+                typeInfo.CreateObject = () => constructor.Invoke(null);
         }
 
         public static IServiceCollection AddCache(this IServiceCollection services, IConfiguration configuration)

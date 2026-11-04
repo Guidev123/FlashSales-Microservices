@@ -18,8 +18,7 @@ namespace Modules.Users.Application.Users.DomainEvents
                 notification.ProfilePictureUrl);
 
             await eventBus.PublishAsync(
-                Topics.SellerProfilePictureUpdated,
-                IntegrationEnvelope.FromEvent(integrationEvent),
+                IntegrationEventEnvelop.Create(Exchanges.SellerProfilePictureUpdated, integrationEvent),
                 cancellationToken);
         }
     }

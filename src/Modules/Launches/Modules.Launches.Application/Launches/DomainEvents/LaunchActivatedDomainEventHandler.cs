@@ -25,8 +25,7 @@ namespace Modules.Launches.Application.Launches.DomainEvents
                 notification.SaleType);
 
             await eventBus.PublishAsync(
-                Topics.LaunchActivated,
-                IntegrationEnvelope.FromEvent(integrationEvent),
+                IntegrationEventEnvelop.Create(Exchanges.LaunchActivated, integrationEvent),
                 cancellationToken);
         }
     }

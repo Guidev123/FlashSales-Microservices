@@ -1,4 +1,3 @@
-using Azure.Messaging.ServiceBus;
 using Azure.Storage.Blobs;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -16,7 +15,6 @@ using DotNet.Testcontainers.Builders;
 using Testcontainers.Azurite;
 using Testcontainers.Keycloak;
 using Testcontainers.PostgreSql;
-using Testcontainers.ServiceBus;
 
 namespace Modules.Users.IntegrationTests.Abstractions
 {
@@ -50,13 +48,6 @@ namespace Modules.Users.IntegrationTests.Abstractions
             .WithCommand("--skipApiVersionCheck")
             .Build();
 
-        private readonly ServiceBusContainer _serviceBusContainer = new ServiceBusBuilder("mcr.microsoft.com/azure-messaging/servicebus-emulator:latest")
-            .WithAcceptLicenseAgreement(true)
-            .WithResourceMapping(
-                new FileInfo(Path.Combine(AppContext.BaseDirectory, "Abstractions", "servicebus.config.json")),
-                new FileInfo("/ServiceBus_Emulator/ConfigFiles/Config.json"))
-            .Build();
-
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             builder.UseContentRoot(AppContext.BaseDirectory);
@@ -65,6 +56,10 @@ namespace Modules.Users.IntegrationTests.Abstractions
             string realmUrl = $"{keycloakAddress}realms/{RealmName}";
 
             builder.UseSetting("ConnectionStrings:Postgres", _postgresContainer.GetConnectionString());
+            // Broker consumers are removed in tests; the values only need to pass RabbitSharp option validation.
+            builder.UseSetting("BrokerOptions:Hosts:0", "localhost");
+            builder.UseSetting("BrokerOptions:Username", "test");
+            builder.UseSetting("BrokerOptions:Password", "test");
             builder.UseSetting("ConnectionStrings:BlobStorage", _azuriteContainer.GetConnectionString());
             builder.UseSetting("Authentication:MetadataAddress", $"{realmUrl}/.well-known/openid-configuration");
             builder.UseSetting("Authentication:TokenValidationParameters:ValidIssuer", realmUrl);
@@ -77,7 +72,6 @@ namespace Modules.Users.IntegrationTests.Abstractions
             builder.ConfigureServices(services =>
             {
                 RemoveHostedServices(services);
-                ReplaceServiceBusClient(services);
                 ReplaceKeycloakOptions(services, keycloakAddress);
                 ReplaceBlobServiceClient(services);
             });
@@ -91,7 +85,6 @@ namespace Modules.Users.IntegrationTests.Abstractions
 
         public async Task InitializeAsync()
         {
-            await _serviceBusContainer.StartAsync();
 
             await Task.WhenAll(
                 _postgresContainer.StartAsync(),
@@ -114,7 +107,6 @@ namespace Modules.Users.IntegrationTests.Abstractions
             await _postgresContainer.DisposeAsync();
             await _keycloakContainer.DisposeAsync();
             await _azuriteContainer.DisposeAsync();
-            await _serviceBusContainer.DisposeAsync();
         }
 
         public async Task ResetDatabaseAsync()
@@ -142,15 +134,6 @@ namespace Modules.Users.IntegrationTests.Abstractions
 
             foreach (var descriptor in descriptors)
                 services.Remove(descriptor);
-        }
-
-        private void ReplaceServiceBusClient(IServiceCollection services)
-        {
-            var descriptor = services.FirstOrDefault(d => d.ServiceType == typeof(ServiceBusClient));
-            if (descriptor is not null)
-                services.Remove(descriptor);
-
-            services.AddSingleton(new ServiceBusClient(_serviceBusContainer.GetConnectionString()));
         }
 
         private void ReplaceKeycloakOptions(IServiceCollection services, string keycloakAddress)

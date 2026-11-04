@@ -2,6 +2,7 @@ using FlashSales.Application.Abstractions;
 using FlashSales.Endpoints.Endpoints;
 using FlashSales.Infrastructure;
 using FlashSales.Infrastructure.Extensions;
+using FlashSales.Infrastructure.Inbox;
 using FlashSales.Infrastructure.Interceptors;
 using FlashSales.Infrastructure.Observability;
 using Microsoft.EntityFrameworkCore;
@@ -36,8 +37,8 @@ namespace Modules.Payments.Infrastructure
                 .AddData(configuration)
                 .AddCache(configuration)
                 .AddCacheHealthCheck()
-                .AddServiceBus(configuration)
-                .AddServiceBusHealthCheck()
+                .AddMessageBroker(configuration)
+                .AddMessageBrokerHealthCheck()
                 .AddOutbox(configuration)
                 .AddInbox(configuration)
                 .AddEndpoints()
@@ -82,10 +83,10 @@ namespace Modules.Payments.Infrastructure
         {
             services.AddModuleInbox<IUnitOfWork>(
                 configuration, "Payments", Schemas.Payments,
-                Users.Contracts.IntegrationEvents.Topics.RoleAssigned,
-                Users.Contracts.IntegrationEvents.Topics.RoleUnassigned,
-                Users.Contracts.IntegrationEvents.Topics.RolePermissionGranted,
-                Users.Contracts.IntegrationEvents.Topics.RolePermissionRevoked);
+                InboxQueue.For<Users.Contracts.IntegrationEvents.RoleAssignedIntegrationEvent>(Users.Contracts.IntegrationEvents.Exchanges.RoleAssigned),
+                InboxQueue.For<Users.Contracts.IntegrationEvents.RoleUnassignedIntegrationEvent>(Users.Contracts.IntegrationEvents.Exchanges.RoleUnassigned),
+                InboxQueue.For<Users.Contracts.IntegrationEvents.RolePermissionGrantedIntegrationEvent>(Users.Contracts.IntegrationEvents.Exchanges.RolePermissionGranted),
+                InboxQueue.For<Users.Contracts.IntegrationEvents.RolePermissionRevokedIntegrationEvent>(Users.Contracts.IntegrationEvents.Exchanges.RolePermissionRevoked));
             return services;
         }
 

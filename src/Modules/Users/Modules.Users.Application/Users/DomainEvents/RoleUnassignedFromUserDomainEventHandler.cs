@@ -27,8 +27,7 @@ namespace Modules.Users.Application.Users.DomainEvents
                 notification.Role);
 
             await eventBus.PublishAsync(
-                Topics.RoleUnassigned,
-                IntegrationEnvelope.FromEvent(integrationEvent),
+                IntegrationEventEnvelop.Create(Exchanges.RoleUnassigned, integrationEvent),
                 cancellationToken);
         }
     }

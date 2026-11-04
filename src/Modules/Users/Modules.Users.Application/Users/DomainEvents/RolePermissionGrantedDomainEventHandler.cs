@@ -16,8 +16,7 @@ namespace Modules.Users.Application.Users.DomainEvents
                 notification.PermissionCode);
 
             await eventBus.PublishAsync(
-                Topics.RolePermissionGranted,
-                IntegrationEnvelope.FromEvent(integrationEvent),
+                IntegrationEventEnvelop.Create(Exchanges.RolePermissionGranted, integrationEvent),
                 cancellationToken);
         }
     }

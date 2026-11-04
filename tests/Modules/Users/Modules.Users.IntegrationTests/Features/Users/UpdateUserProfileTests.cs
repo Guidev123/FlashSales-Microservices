@@ -120,7 +120,7 @@ namespace Modules.Users.IntegrationTests.Features.Users
                 Name: newName,
                 BirthDate: DateTimeOffset.UtcNow.AddYears(-28)));
 
-            // Assert — command succeeds; cross-module sync happens asynchronously via Service Bus
+            // Assert — command succeeds; cross-module sync happens asynchronously via the message broker
             result.IsSuccess.Should().BeTrue();
 
             var userInDb = await _dbContext.Users
