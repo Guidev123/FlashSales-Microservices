@@ -92,7 +92,7 @@ namespace FlashSales.Infrastructure
                         }
                     });
 
-            services.AddSingleton<IEventBus, EventBus>();
+            services.AddSingleton<IEventBus, RabbitMQEventBus>();
 
             return services;
         }

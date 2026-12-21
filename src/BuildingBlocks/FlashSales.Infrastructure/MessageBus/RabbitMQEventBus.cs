@@ -6,7 +6,7 @@ using RabbitSharp.Builders;
 
 namespace FlashSales.Infrastructure.MessageBus
 {
-    internal sealed class EventBus(IBus bus) : IEventBus
+    internal sealed class RabbitMQEventBus(IBus bus) : IEventBus
     {
         public async Task PublishAsync<TE>(IntegrationEventEnvelop<TE> eventEnvelop, CancellationToken cancellationToken = default) where TE : IntegrationEvent
         {
