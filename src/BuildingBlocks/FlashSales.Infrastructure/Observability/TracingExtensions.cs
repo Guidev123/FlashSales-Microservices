@@ -27,10 +27,7 @@ namespace FlashSales.Infrastructure.Observability
                         })
                         .AddHttpClientInstrumentation()
                         .AddGrpcClientInstrumentation()
-                        .AddEntityFrameworkCoreInstrumentation(options =>
-                        {
-                            options.SetDbStatementForText = true;
-                        });
+                        .AddEntityFrameworkCoreInstrumentation();
 
                     var connectionMultiplexer = services
                         .FirstOrDefault(descriptor => descriptor.ServiceType == typeof(IConnectionMultiplexer))

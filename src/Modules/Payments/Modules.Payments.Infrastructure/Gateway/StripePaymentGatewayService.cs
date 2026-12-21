@@ -45,7 +45,7 @@ namespace Modules.Payments.Infrastructure.Gateway
                             { "orderCode", request.OrderCode }
                         }
                     },
-                    PaymentMethodTypes = [_options.PaymentMethodType],
+                    AllowedPaymentMethodTypes = [_options.PaymentMethodType],
                     LineItems = [.. request.Items.Select(item => new SessionLineItemOptions
                     {
                         PriceData = new SessionLineItemPriceDataOptions
